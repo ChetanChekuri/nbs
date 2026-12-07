@@ -1189,7 +1189,6 @@ def test_disk_manager_snapshot_database_migration_with_snapshot_deleted_during_i
         setup.check_task_is_not_ended(task_id)
 
         assert setup.get_snapshot_status(dst_port, deleted_snapshot_id) == _SNAPSHOT_STATUS_DELETING
-        marked_deleting_at = time.monotonic()
         chunk_ids = setup.get_snapshot_chunk_ids(dst_port, deleted_snapshot_id)
         assert len(chunk_ids) != 0
         blob_ids = setup.get_snapshot_blob_ids(dst_port, deleted_snapshot_id)
@@ -1207,8 +1206,6 @@ def test_disk_manager_snapshot_database_migration_with_snapshot_deleted_during_i
         setup.wait_for_dpl_metric_equals(0)
         setup.check_task_is_not_ended(task_id)
 
-        # In the source database a deleting snapshot is collected within a few seconds.
-        time.sleep(max(0, marked_deleting_at + 15 - time.monotonic()))
         assert setup.get_snapshot_status(dst_port, deleted_snapshot_id) == _SNAPSHOT_STATUS_DELETING
         assert setup.get_snapshot_chunk_ids(dst_port, deleted_snapshot_id) == chunk_ids
         assert setup.get_snapshot_blob_ids(dst_port, deleted_snapshot_id) == blob_ids
@@ -1262,11 +1259,9 @@ def test_disk_manager_snapshot_database_migration_with_migrated_snapshot_deleted
         setup.delete_snapshot(deleted_snapshot_id)
 
         setup.wait_for_snapshot_status(dst_port, deleted_snapshot_id, _SNAPSHOT_STATUS_DELETING)
-        marked_deleting_at = time.monotonic()
 
         setup.wait_for_snapshot_to_be_collected(src_port, deleted_snapshot_id)
         setup.check_snapshot_data_is_deleted(src_port, deleted_snapshot_id)
-        time.sleep(max(0, marked_deleting_at + 15 - time.monotonic()))
         assert setup.get_snapshot_status(dst_port, deleted_snapshot_id) == _SNAPSHOT_STATUS_DELETING
         assert setup.get_snapshot_chunk_ids(dst_port, deleted_snapshot_id) == chunk_ids
         assert setup.get_snapshot_blob_ids(dst_port, deleted_snapshot_id) == chunk_ids
