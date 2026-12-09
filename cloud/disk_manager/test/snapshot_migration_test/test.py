@@ -28,6 +28,7 @@ from cloud.disk_manager.test.recipe.ydb_launcher import YDBLauncher
 
 _logger = logging.getLogger(__file__)
 
+_SNAPSHOT_STATUS_CREATING = 0
 _SNAPSHOT_STATUS_READY = 1
 _SNAPSHOT_STATUS_DELETING = 2
 
@@ -1296,10 +1297,7 @@ def test_disk_manager_snapshot_database_migration_with_cancelled_snapshot_migrat
 
         assert setup.wait_for_task_to_end(task_id) == "cancelled"
         assert setup.get_task(task_id)["error_code"] != 0
-        assert setup.get_snapshot_status(dst_port, snapshot_id) not in (
-            _SNAPSHOT_STATUS_READY,
-            _SNAPSHOT_STATUS_DELETING,
-        )
+        assert setup.get_snapshot_status(dst_port, snapshot_id) == _SNAPSHOT_STATUS_CREATING
 
         task_id = setup.start_database_migration()
         setup.wait_for_dpl_metric_equals(0, task_id)
@@ -1338,10 +1336,7 @@ def test_disk_manager_snapshot_database_migration_with_snapshot_deleted_after_ca
         setup.cancel_task(snapshot_migration_task_id)
         assert setup.wait_for_task_to_end(snapshot_migration_task_id) == "cancelled"
 
-        assert setup.get_snapshot_status(dst_port, deleted_snapshot_id) not in (
-            _SNAPSHOT_STATUS_READY,
-            _SNAPSHOT_STATUS_DELETING,
-        )
+        assert setup.get_snapshot_status(dst_port, deleted_snapshot_id) == _SNAPSHOT_STATUS_CREATING
 
         setup.delete_snapshot(deleted_snapshot_id)
         setup.wait_for_snapshot_to_be_collected(src_port, deleted_snapshot_id)
