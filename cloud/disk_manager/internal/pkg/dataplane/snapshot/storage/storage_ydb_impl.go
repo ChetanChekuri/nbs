@@ -667,6 +667,9 @@ func (s *storageYDB) ClearDeletingSnapshots(
 
 	defer s.metrics.StatOperation("ClearDeletingSnapshots")(&err)
 
+	// ClearDeletingSnapshots removes snapshots marked as deleting in the database.
+	// We use deleting_at timestamp to ensure that deletion during data switchover
+	// during migration does not leave stale snapshot data.
 	for _, key := range keys {
 		_, err := s.db.ExecuteRW(ctx, fmt.Sprintf(`
 			--!syntax_v1
