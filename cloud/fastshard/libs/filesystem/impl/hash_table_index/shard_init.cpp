@@ -26,12 +26,25 @@ NProto::TError THashTableIndexShardImpl::Init()
     }
 
     Ready = true;
+    CleanupWakeup.set();
+
     return {};
 }
 
 void THashTableIndexShardImpl::TearDown()
 {
     Ready = false;
+
+    //
+    // The cleanup must not write to the storage which is torn down. If it
+    // has not started yet, it will see the stop request first.
+    //
+
+    StopCleanup();
+    if (CleanupStarted) {
+        CleanupExited.wait();
+    }
+
     Storage->TearDown();
 }
 
@@ -200,6 +213,7 @@ NProto::TError THashTableIndexShardImpl::Format()
     }
 
     Ready = true;
+    CleanupWakeup.set();
 
     SILK_INFO("[F=%s] Format complete", FileSystemId.c_str());
     return {};

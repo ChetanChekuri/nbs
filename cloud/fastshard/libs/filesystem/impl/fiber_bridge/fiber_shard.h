@@ -130,6 +130,8 @@ public:
      */
     ~TFiberShard() override
     {
+        Impl->StopCleanup();
+
         InflightFibers.WaitAll();
     }
 
@@ -234,24 +236,49 @@ private:
         return 0;
     }
 
+    struct TFiberShardCleanupParams
+    {
+        std::shared_ptr<TFiberShardImpl> Impl;
+    };
+
+    static int CleanupFiberMain(TFiberShardCleanupParams* params) noexcept
+    {
+        params->Impl->RunCleanup();
+        return 0;
+    }
+
 public:
     [[nodiscard]] NThreading::TFuture<NProto::TError> Init() override
     {
         auto promise = NThreading::NewPromise<NProto::TError>();
         auto future = promise.GetFuture();
 
-        auto* fiberFuture = InflightFibers.Acquire();
-        const int r = silk::FiberScheduler::run(
+        auto* initFiberFuture = InflightFibers.Acquire();
+        const int ir = silk::FiberScheduler::run(
             InitFiberMain,
-            TFiberShardInitParams{.Impl = Impl, .Promise = promise},
-            fiberFuture);
-        if (r) {
-            InflightFibers.Remove(fiberFuture);
+            TFiberShardInitParams{
+                .Impl = Impl,
+                .Promise = promise,
+            },
+            initFiberFuture);
+        if (ir) {
+            InflightFibers.Remove(initFiberFuture);
             promise.SetValue(MakeError(
                 E_FAIL,
-                TStringBuilder()
-                    << "failed to spawn fiber: "
-                        << NCloud::NFastShard::SystemErrorText(r)));
+                TStringBuilder() << "failed to spawn init fiber: "
+                                 << NCloud::NFastShard::SystemErrorText(ir)));
+        }
+
+        auto* cleanupFiberFuture = InflightFibers.Acquire();
+        const int cr = silk::FiberScheduler::run(
+            CleanupFiberMain,
+            TFiberShardCleanupParams{.Impl = Impl},
+            cleanupFiberFuture);
+        if (cr) {
+            InflightFibers.Remove(cleanupFiberFuture);
+            SILK_ERROR(
+                "failed to spawn cleanup fiber: %s",
+                NCloud::NFastShard::SystemErrorText(cr).c_str());
         }
 
         return future;
@@ -272,7 +299,7 @@ public:
             promise.SetValue(MakeError(
                 E_FAIL,
                 TStringBuilder()
-                    << "failed to spawn fiber: "
+                    << "failed to spawn format fiber: "
                         << NCloud::NFastShard::SystemErrorText(r)));
         }
 

@@ -20,6 +20,7 @@
 #include <cloud/storage/core/libs/filesystem/error.h>
 #include <cloud/storage/core/libs/filesystem/ids.h>
 
+#include <silk/fibers/event.h>
 #include <silk/fibers/mutex.h>
 #include <silk/util/logger.h>
 
@@ -84,6 +85,15 @@ private:
     TVector<TComponentLayout> Layout;
     mutable silk::FiberMutex LayoutMutex;
 
+    //
+    // The cleanup fiber is started along with Init and runs until TearDown.
+    //
+
+    std::atomic<bool> CleanupStopRequested = false;
+    std::atomic<bool> CleanupStarted = false;
+    silk::FiberEvent CleanupWakeup;
+    silk::FiberEvent CleanupExited;
+
 public:
     THashTableIndexShardImpl(
         TString fileSystemId,
@@ -147,6 +157,15 @@ public:
         TLoggingContext& lc,
         ui64 nodeId,
         TWriteContext& writeContext);
+
+    /**
+     * Does the background cleanup, waits while the shard is not ready.
+     * Returns after StopCleanup.
+     */
+    void RunCleanup();
+
+    // Does not wait for RunCleanup to return.
+    void StopCleanup();
 
     NFileStore::NProto::TUnlinkNodeResponse UnlinkNode(
         NFileStore::NProto::TUnlinkNodeRequest request);
@@ -226,6 +245,11 @@ private:
 
         return true;
     }
+
+    /**
+     * @param idle - (out) Whether there is nothing to do until a wakeup.
+     */
+    NProto::TError CleanupStep(bool* idle);
 
     NProto::TError CheckReady() const;
 
